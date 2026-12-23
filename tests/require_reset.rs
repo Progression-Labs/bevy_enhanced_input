@@ -82,6 +82,62 @@ fn layering() {
     assert!(*on_second);
 }
 
+/// A key that went down while the context was off is held over into it as one held at its first
+/// activation is: no press until it has been let go of.
+#[test]
+fn held_when_switched_back_on() {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, InputPlugin, EnhancedInputPlugin))
+        .add_input_context::<First>()
+        .finish();
+
+    let context = app
+        .world_mut()
+        .spawn((
+            First,
+            actions!(
+                First[(
+                    Action::<OnFirst>::new(),
+                    ActionSettings {
+                        require_reset: true,
+                        ..Default::default()
+                    },
+                    bindings![KEY]
+                )]
+            ),
+        ))
+        .id();
+    app.update();
+
+    app.world_mut()
+        .entity_mut(context)
+        .insert(ContextActivity::<First>::INACTIVE);
+    app.update();
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KEY);
+    app.update();
+    app.world_mut()
+        .entity_mut(context)
+        .insert(ContextActivity::<First>::ACTIVE);
+
+    let mut actions = app.world_mut().query::<&Action<OnFirst>>();
+    for _ in 0..3 {
+        app.update();
+        assert!(!**actions.single(app.world()).unwrap());
+    }
+
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .release(KEY);
+    app.update();
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KEY);
+    app.update();
+    assert!(**actions.single(app.world()).unwrap());
+}
+
 #[test]
 fn switching_by_removal() {
     let mut app = App::new();

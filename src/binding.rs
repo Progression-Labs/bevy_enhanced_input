@@ -273,9 +273,10 @@ fn on_insert(mut world: DeferredWorld, ctx: HookContext) {
     }
 }
 
-/// Tracks whether the input defined by [`Binding`] was active at least once.
+/// Tracks whether the input defined by [`Binding`] has yet to be read inactive since its context
+/// was created or switched off.
 ///
-/// Used to prevent newly created contexts from reacting to currently active inputs
+/// Used to prevent contexts newly created or switched on from reacting to currently active inputs
 /// until they're released.
 ///
 /// Used only if [`ActionSettings::require_reset`] is set. Public so a caller can wait for a

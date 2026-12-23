@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `ActionSettings::require_reset` ignores an input that went down while the context was inactive and is still held when it is activated again.
+
 ## [0.26.0] - 2026-06-20
 
 ### Changed

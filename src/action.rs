@@ -175,7 +175,7 @@ pub struct ActionSettings {
     /// By default set to [`Accumulation::default`].
     pub accumulation: Accumulation,
 
-    /// Require inputs to be inactive before the first activation and continue to consume them
+    /// Require inputs to be inactive before each activation of the context and continue to consume them
     /// even after context removal or deactivation until inputs become inactive again.
     ///
     /// This way new instances won't react to currently held inputs until they are released.

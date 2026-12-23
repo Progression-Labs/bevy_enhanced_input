@@ -345,7 +345,7 @@ fn deactivate<C: Component>(
     mut pending: ResMut<PendingBindings>,
     contexts: Query<(&ContextActivity<C>, &Actions<C>)>,
     actions: Query<(&ActionSettings, &Bindings)>,
-    bindings: Query<&Binding>,
+    mut bindings: Query<(&Binding, &mut FirstActivation)>,
 ) {
     let Ok((&active, context_actions)) = contexts.get(insert.entity) else {
         return;
@@ -360,7 +360,12 @@ fn deactivate<C: Component>(
     if !*active {
         for (settings, action_bindings) in actions.iter_many(context_actions).matched() {
             if settings.require_reset {
-                pending.extend(bindings.iter_many(action_bindings).matched().copied());
+                let mut held = bindings.iter_many_mut(action_bindings).matched();
+                while let Some((&binding, mut first_activation)) = held.fetch_next() {
+                    pending.extend([binding].into_iter());
+                    // One that goes down while the context is off is held over into it too.
+                    **first_activation = true;
+                }
             }
         }
     }
