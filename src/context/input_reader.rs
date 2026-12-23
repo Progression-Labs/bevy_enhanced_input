@@ -124,8 +124,7 @@ impl InputReader<'_, '_> {
                             // added in the bevy 0.19 release; the solari fork this branch
                             // targets predates it, so inline the value.
                             MouseScrollUnit::Pixel => s.delta / 100.0,
-                        }
-                    )
+                        })
                     .unwrap_or_default()
                     .into()
             }
@@ -181,7 +180,7 @@ impl InputReader<'_, '_> {
                     && self
                         .keys
                         .iter()
-                        .flat_map(|k| k.get_pressed())
+                        .flat_map(|k| k.get_pressed().chain(k.get_just_pressed()))
                         .any(|&k| !self.ignored(k))
                 {
                     return true.into();
@@ -191,7 +190,7 @@ impl InputReader<'_, '_> {
                     && self
                         .mouse_buttons
                         .iter()
-                        .flat_map(|b| b.get_pressed())
+                        .flat_map(|b| b.get_pressed().chain(b.get_just_pressed()))
                         .any(|&b| !self.ignored(b))
                 {
                     return true.into();
@@ -237,13 +236,11 @@ impl InputReader<'_, '_> {
             return false;
         }
 
-        for keys in mod_keys.iter_keys() {
-            if self.keys.as_ref().is_none_or(|k| !k.any_pressed(keys)) {
-                return false;
-            }
-        }
-
-        true
+        mod_keys.is_empty()
+            || self
+                .keys
+                .as_ref()
+                .is_some_and(|k| ModKeys::pressed(k).contains(mod_keys))
     }
 
     fn ignored(&self, binding: impl Into<Binding>) -> bool {
@@ -516,6 +513,45 @@ mod tests {
         let reader = state.get_mut(&mut world).unwrap();
         assert_eq!(reader.value(key), false.into());
         assert_eq!(reader.value(button), false.into());
+    }
+
+    /// A chord down and up between two frames is the chord, its modifier down as long as its key.
+    #[test]
+    fn a_chord_shorter_than_a_frame_keeps_its_modifier() {
+        let (mut world, mut state) = init_world();
+
+        let (key, button) = (KeyCode::KeyP, MouseButton::Middle);
+        let mut keys = world.resource_mut::<ButtonInput<KeyCode>>();
+        for key in [KeyCode::ShiftRight, key] {
+            keys.press(key);
+        }
+        for key in [key, KeyCode::ShiftRight] {
+            keys.release(key);
+        }
+        let mut buttons = world.resource_mut::<ButtonInput<MouseButton>>();
+        buttons.press(button);
+        buttons.release(button);
+
+        let reader = state.get_mut(&mut world).unwrap();
+        assert_eq!(reader.value(key.with_mod_keys(ModKeys::SHIFT)), true.into());
+        assert_eq!(
+            reader.value(button.with_mod_keys(ModKeys::SHIFT)),
+            true.into()
+        );
+        assert_eq!(
+            reader.value(button.with_mod_keys(ModKeys::CONTROL)),
+            false.into()
+        );
+        assert_eq!(reader.value(Binding::AnyKey), true.into());
+
+        world.resource_mut::<ButtonInput<KeyCode>>().clear();
+        world.resource_mut::<ButtonInput<MouseButton>>().clear();
+        let reader = state.get_mut(&mut world).unwrap();
+        assert_eq!(
+            reader.value(key.with_mod_keys(ModKeys::SHIFT)),
+            false.into()
+        );
+        assert_eq!(reader.value(Binding::AnyKey), false.into());
     }
 
     #[test]

@@ -71,11 +71,14 @@ impl Display for ModKeys {
 
 impl ModKeys {
     /// Returns an instance with currently active modifiers.
+    ///
+    /// One pressed and let go again since the last frame counts, as a key and a mouse button do:
+    /// a chord shorter than a frame is still that chord.
     #[must_use]
     pub fn pressed(keys: &ButtonInput<KeyCode>) -> Self {
         let mut mod_keys = Self::empty();
         for [key1, key2] in Self::all().iter_keys() {
-            if keys.any_pressed([key1, key2]) {
+            if keys.any_pressed([key1, key2]) || keys.any_just_pressed([key1, key2]) {
                 mod_keys |= key1.into();
             }
         }
