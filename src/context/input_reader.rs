@@ -78,7 +78,7 @@ impl InputReader<'_, '_> {
         match binding {
             Binding::Keyboard { key, mod_keys } => {
                 let pressed = self.action_sources.keyboard
-                    && self.keys.as_ref().is_some_and(|k| k.pressed(key))
+                    && self.keys.as_ref().is_some_and(|k| down(k, key))
                     && self.mod_keys_pressed(mod_keys)
                     && !self.ignored(binding);
 
@@ -86,10 +86,7 @@ impl InputReader<'_, '_> {
             }
             Binding::MouseButton { button, mod_keys } => {
                 let pressed = self.action_sources.mouse_buttons
-                    && self
-                        .mouse_buttons
-                        .as_ref()
-                        .is_some_and(|b| b.pressed(button))
+                    && self.mouse_buttons.as_ref().is_some_and(|b| down(b, button))
                     && self.mod_keys_pressed(mod_keys)
                     && !self.ignored(binding);
 
@@ -303,6 +300,12 @@ impl InputReader<'_, '_> {
     }
 }
 
+/// Whether `input` is down this frame: held, or down and up again since the last one, which is
+/// up by the time it is read.
+fn down<T: Copy + Eq + Hash + Send + Sync + 'static>(inputs: &ButtonInput<T>, input: T) -> bool {
+    inputs.pressed(input) || inputs.just_pressed(input)
+}
+
 /// Configures which input sources are visible to actions.
 ///
 /// Defaults to `true` for all values.
@@ -487,6 +490,32 @@ mod tests {
         reader.consume::<PreUpdate>(key);
         assert_eq!(reader.value(key), false.into());
         assert_eq!(reader.value(Binding::AnyKey), false.into());
+    }
+
+    /// Down and up between two frames, as a quick tap is at a low frame rate: down for the frame
+    /// that reads it, and up for the next.
+    #[test]
+    fn a_tap_shorter_than_a_frame_is_down_for_one() {
+        let (mut world, mut state) = init_world();
+
+        let (key, button) = (KeyCode::Space, MouseButton::Left);
+        let mut keys = world.resource_mut::<ButtonInput<KeyCode>>();
+        keys.press(key);
+        keys.release(key);
+        let mut buttons = world.resource_mut::<ButtonInput<MouseButton>>();
+        buttons.press(button);
+        buttons.release(button);
+
+        let reader = state.get_mut(&mut world).unwrap();
+        assert_eq!(reader.value(key), true.into());
+        assert_eq!(reader.value(button), true.into());
+
+        // As the next frame's input does.
+        world.resource_mut::<ButtonInput<KeyCode>>().clear();
+        world.resource_mut::<ButtonInput<MouseButton>>().clear();
+        let reader = state.get_mut(&mut world).unwrap();
+        assert_eq!(reader.value(key), false.into());
+        assert_eq!(reader.value(button), false.into());
     }
 
     #[test]
